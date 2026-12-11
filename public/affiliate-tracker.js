@@ -23,6 +23,7 @@
     ttlDays: 30,                    // how long to remember the referral
     debug: false,                   // set true to see console logs
     trackClickUrl: 'https://affiliatemango.com/api/track-click',
+    trackPayPalUrl: 'https://affiliatemango.com/api/track-paypal',
     trackClickEnabled: true,        // log server-side click metrics automatically
   };
 
@@ -51,8 +52,8 @@
     log('Stored referral code:', code);
   }
 
-  // ─── 3. Append client_reference_id to all Stripe buy links ───────────────
-  function updateStripeLinks(code) {
+  // ─── 3. Append tracking ref to Stripe & PayPal links / forms ─────────────
+  function updatePaymentLinks(code) {
     // buy.stripe.com direct links
     document.querySelectorAll('a[href*="buy.stripe.com"]').forEach(function (el) {
       var href = el.getAttribute('href');
@@ -68,8 +69,71 @@
       log('Updated Stripe web component');
     });
 
-    log('All Stripe links updated for code:', code);
+    // PayPal Payment Links & Standard Forms
+    var ppCode = String(code).slice(0, 127);
+    document.querySelectorAll('a[href*="paypal.com"]').forEach(function (el) {
+      var href = el.getAttribute('href');
+      if (href && !href.includes('custom=') && !href.includes('custom_id=')) {
+        var sep = href.includes('?') ? '&' : '?';
+        el.setAttribute('href', href + sep + 'custom=' + encodeURIComponent(ppCode) + '&custom_id=' + encodeURIComponent(ppCode));
+        log('Updated PayPal link');
+      }
+    });
+
+    document.querySelectorAll('form[action*="paypal.com"]').forEach(function (form) {
+      var customInput = form.querySelector('input[name="custom"]');
+      if (!customInput) {
+        customInput = document.createElement('input');
+        customInput.type = 'hidden';
+        customInput.name = 'custom';
+        form.appendChild(customInput);
+      }
+      customInput.value = ppCode;
+      log('Updated PayPal form');
+    });
+
+    log('All payment links updated for code:', code);
   }
+
+  function trackPayPalOrder(orderId, customerEmail) {
+    var code = getReferralCode();
+    if (!orderId || !code) return Promise.resolve(null);
+    return fetch(CONFIG.trackPayPalUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        orderId: orderId,
+        code: code,
+        customerEmail: customerEmail || null
+      }),
+      keepalive: true,
+    }).then(function (r) { return r.json(); }).catch(function () { return null; });
+  }
+
+  function trackPayPalSubscription(subscriptionId, customerEmail) {
+    var code = getReferralCode();
+    if (!subscriptionId || !code) return Promise.resolve(null);
+    return fetch(CONFIG.trackPayPalUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        subscriptionId: subscriptionId,
+        code: code,
+        customerEmail: customerEmail || null
+      }),
+      keepalive: true,
+    }).then(function (r) { return r.json(); }).catch(function () { return null; });
+  }
+
+  window.AffiliateTracker = {
+    getRef: getReferralCode,
+    getCustomId: function () {
+      var c = getReferralCode();
+      return c ? String(c).slice(0, 127) : null;
+    },
+    trackPayPalOrder: trackPayPalOrder,
+    trackPayPalSubscription: trackPayPalSubscription,
+  };
 
   // ─── 4. ping server to log click ───────────────────────────────
   function trackClick(code) {
@@ -83,14 +147,22 @@
         referrer: document.referrer
       }),
       keepalive: true,
-    }).catch(function () {}); // silent — never block page load
+    })
+    .then(function (res) { return res.json(); })
+    .then(function (data) {
+      if (data && data.tracking_payload) {
+        storeReferralCode(data.tracking_payload);
+        updatePaymentLinks(data.tracking_payload);
+      }
+    })
+    .catch(function () {}); // silent — never block page load
   }
 
-  // ─── 5. Observe dynamically injected Stripe elements ─────────────────────
+  // ─── 5. Observe dynamically injected payment elements ─────────────────────
   function observe(code) {
     if (!window.MutationObserver) return;
     var observer = new MutationObserver(function () {
-      updateStripeLinks(code);
+      updatePaymentLinks(getReferralCode() || code);
     });
     observer.observe(document.body, { childList: true, subtree: true });
   }
@@ -113,7 +185,7 @@
     }
 
     log('Active referral code:', code);
-    updateStripeLinks(code);
+    updatePaymentLinks(code);
     observe(code);
     window.AFFILIATE_TRACKER_READY = true;
   }

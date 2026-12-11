@@ -43,7 +43,7 @@ export default async function ReferralsPage({
             { data: camps }
         ] = await Promise.all([
             supabase.from("affiliates").select("*").eq("org_id", orgId).limit(5000),
-            supabase.from("commissions").select("id, amount, revenue, status, affiliate_id, created_at, referral_id, referral:referrals(customer_email)").eq("org_id", orgId).order("created_at", { ascending: false }).limit(10000),
+            supabase.from("commissions").select("id, amount, revenue, status, affiliate_id, created_at, referral_id, integration_source, external_charge_id, stripe_charge_id, referral:referrals(customer_email)").eq("org_id", orgId).order("created_at", { ascending: false }).limit(10000),
             supabase.from("payouts").select("affiliate_id, created_at").eq("org_id", orgId).limit(10000),
             supabase.from('campaigns').select('*').eq('org_id', orgId)
         ]);
@@ -78,6 +78,8 @@ export default async function ReferralsPage({
                 affiliate: c.affiliate_id ? affMap[c.affiliate_id] ?? null : null,
                 totalCommission: Number(c.amount || 0),
                 totalRevenue: Number(c.revenue || 0),
+                integration_source: c.integration_source || null,
+                transaction_id: c.external_charge_id || c.stripe_charge_id || null,
                 created_at: c.created_at
             };
         });
@@ -98,7 +100,8 @@ export default async function ReferralsPage({
                 return (
                     r.customer_email?.toLowerCase().includes(q) ||
                     r.affiliate?.name?.toLowerCase().includes(q) ||
-                    r.affiliate?.email?.toLowerCase().includes(q)
+                    r.affiliate?.email?.toLowerCase().includes(q) ||
+                    r.transaction_id?.toLowerCase().includes(q)
                 );
             });
         }
@@ -131,7 +134,7 @@ export default async function ReferralsPage({
                 <div className="flex flex-col sm:flex-row items-center gap-3 w-full md:w-auto">
                     <div className="w-full sm:w-[360px]">
                         <AdminSearchBar
-                            placeholder="Search by email, affiliate, or Stripe ID…"
+                            placeholder="Search by email, affiliate, or Transaction ID…"
                             accentColor="amber"
                         />
                     </div>

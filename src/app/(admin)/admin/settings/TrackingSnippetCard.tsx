@@ -17,6 +17,7 @@ export function TrackingSnippetCard({ portalUrl, orgId }: { portalUrl: string, o
     ttlDays: 30,
     debug: false,
     trackClickUrl: '${portalUrl}/api/track-click',
+    trackPayPalUrl: '${portalUrl}/api/track-paypal',
     trackClickEnabled: true,
     orgId: '${orgId || ''}'
   };
@@ -42,7 +43,8 @@ export function TrackingSnippetCard({ portalUrl, orgId }: { portalUrl: string, o
     localStorage.setItem(CONFIG.timestampKey, Date.now().toString());
   }
 
-  function updateStripeLinks(code) {
+  function updatePaymentLinks(code) {
+    // 1. Stripe Payment Links & Pricing Tables
     document.querySelectorAll('a[href*="buy.stripe.com"]').forEach(function (el) {
       var href = el.getAttribute('href');
       if (href && !href.includes('client_reference_id')) {
@@ -53,7 +55,70 @@ export function TrackingSnippetCard({ portalUrl, orgId }: { portalUrl: string, o
     document.querySelectorAll('[pricing-table-id],[buy-button-id]').forEach(function (el) {
       el.setAttribute('client-reference-id', code);
     });
+
+    // 2. PayPal Payment Links & Standard Forms
+    var ppCode = String(code).slice(0, 127);
+    document.querySelectorAll('a[href*="paypal.com"]').forEach(function (el) {
+      var href = el.getAttribute('href');
+      if (href && !href.includes('custom=') && !href.includes('custom_id=')) {
+        var sep = href.includes('?') ? '&' : '?';
+        el.setAttribute('href', href + sep + 'custom=' + encodeURIComponent(ppCode) + '&custom_id=' + encodeURIComponent(ppCode));
+      }
+    });
+
+    document.querySelectorAll('form[action*="paypal.com"]').forEach(function (form) {
+      var customInput = form.querySelector('input[name="custom"]');
+      if (!customInput) {
+        customInput = document.createElement('input');
+        customInput.type = 'hidden';
+        customInput.name = 'custom';
+        form.appendChild(customInput);
+      }
+      customInput.value = ppCode;
+    });
   }
+
+  function trackPayPalOrder(orderId, customerEmail) {
+    var code = getReferralCode();
+    if (!orderId || !code) return Promise.resolve(null);
+    return fetch(CONFIG.trackPayPalUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        orgId: CONFIG.orgId,
+        orderId: orderId,
+        code: code,
+        customerEmail: customerEmail || null
+      }),
+      keepalive: true,
+    }).then(function (r) { return r.json(); }).catch(function () { return null; });
+  }
+
+  function trackPayPalSubscription(subscriptionId, customerEmail) {
+    var code = getReferralCode();
+    if (!subscriptionId || !code) return Promise.resolve(null);
+    return fetch(CONFIG.trackPayPalUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        orgId: CONFIG.orgId,
+        subscriptionId: subscriptionId,
+        code: code,
+        customerEmail: customerEmail || null
+      }),
+      keepalive: true,
+    }).then(function (r) { return r.json(); }).catch(function () { return null; });
+  }
+
+  window.AffiliateTracker = {
+    getRef: getReferralCode,
+    getCustomId: function () {
+      var c = getReferralCode();
+      return c ? String(c).slice(0, 127) : null;
+    },
+    trackPayPalOrder: trackPayPalOrder,
+    trackPayPalSubscription: trackPayPalSubscription
+  };
 
   function trackClick(code) {
     if (!CONFIG.trackClickEnabled) return;
@@ -72,7 +137,7 @@ export function TrackingSnippetCard({ portalUrl, orgId }: { portalUrl: string, o
     .then(function(data) {
         if (data.tracking_payload) {
             storeReferralCode(data.tracking_payload);
-            updateStripeLinks(data.tracking_payload);
+            updatePaymentLinks(data.tracking_payload);
         }
     })
     .catch(function () {});
@@ -81,7 +146,7 @@ export function TrackingSnippetCard({ portalUrl, orgId }: { portalUrl: string, o
   function observe(code) {
     if (!window.MutationObserver) return;
     var observer = new MutationObserver(function () {
-      updateStripeLinks(code);
+      updatePaymentLinks(getReferralCode() || code);
     });
     observer.observe(document.body, { childList: true, subtree: true });
   }
@@ -102,7 +167,7 @@ export function TrackingSnippetCard({ portalUrl, orgId }: { portalUrl: string, o
     }
 
     log('Active referral code:', code);
-    updateStripeLinks(code);
+    updatePaymentLinks(code);
     observe(code);
     window.AFFILIATE_TRACKER_READY = true;
   }
@@ -129,7 +194,7 @@ export function TrackingSnippetCard({ portalUrl, orgId }: { portalUrl: string, o
                         <Terminal className="w-4 h-4 text-emerald-400" /> Tracking Snippet
                     </CardTitle>
                     <CardDescription className="text-zinc-500 text-[11px] font-mono mt-1">
-                        Deploy this snippet to your main website's &lt;head&gt; tag to track affiliates.
+                        Deploy this snippet to your main website&apos;s &lt;head&gt; tag to track affiliates.
                     </CardDescription>
                 </div>
                 <CopyButton
@@ -147,12 +212,30 @@ export function TrackingSnippetCard({ portalUrl, orgId }: { portalUrl: string, o
                     </h4>
                     <p className="text-xs text-zinc-400 mb-2">
                         This snippet provides lightning fast, native URL tracking. It requires ZERO external scripts or dependencies.
-                        It safely extracts your affiliate payload from the URL (`?via=CODE`) and automatically injects the `client_reference_id` into Stripe Checkout Buttons, Pricing Tables, and dynamic content.
+                        It safely extracts your affiliate payload from the URL (`?via=CODE`) and automatically injects `client_reference_id` into Stripe Checkout Buttons/Links and `custom` / `custom_id` into PayPal Payment Links and Forms.
                         It also pings the central system to record link clicks per referral tag.
                     </p>
-                    <p className="text-xs text-zinc-400">
+                    <p className="text-xs text-zinc-400 mb-3">
                         It persists the referral ID natively in Local Storage for up to 30 days to guarantee attribution even across dropped cart sessions.
                     </p>
+                    <div className="border-t border-zinc-800/80 pt-3 mt-3">
+                        <p className="text-[11px] font-semibold text-sky-400 uppercase tracking-wider mb-1.5">
+                            Using PayPal JS SDK (Smart Buttons)?
+                        </p>
+                        <p className="text-[11px] text-zinc-400 mb-2">
+                            Pass <code className="text-zinc-200">window.AffiliateTracker?.getCustomId()</code> in <code className="text-zinc-200">createOrder</code> (or call <code className="text-zinc-200">trackPayPalOrder(data.orderID)</code> in <code className="text-zinc-200">onApprove</code>):
+                        </p>
+                        <pre className="bg-zinc-950 border border-zinc-800 rounded p-2.5 text-[10px] font-mono text-zinc-300 overflow-x-auto">{`createOrder: (data, actions) => actions.order.create({
+  purchase_units: [{
+    amount: { value: "49.00" },
+    custom_id: window.AffiliateTracker?.getCustomId() || undefined
+  }]
+}),
+onApprove: async (data, actions) => {
+  await actions.order.capture();
+  window.AffiliateTracker?.trackPayPalOrder(data.orderID);
+}`}</pre>
+                    </div>
                 </div>
             </CardContent>
         </Card>

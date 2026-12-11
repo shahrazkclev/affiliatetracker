@@ -139,6 +139,29 @@
             el.setAttribute('data-checkout-url', url.toString());
             el.setAttribute(TRACKED_ATTR, '1');
         });
+
+        // PayPal Payment Links & Standard Forms
+        var ppRef = String(ref).slice(0, 127);
+        document.querySelectorAll('a[href*="paypal.com"]').forEach(function (el) {
+            if (el.getAttribute(TRACKED_ATTR)) return;
+            var href = el.getAttribute('href') || '';
+            var url = new URL(href, global.location.href);
+            if (!url.searchParams.has('custom')) url.searchParams.set('custom', ppRef);
+            if (!url.searchParams.has('custom_id')) url.searchParams.set('custom_id', ppRef);
+            el.setAttribute('href', url.toString());
+            el.setAttribute(TRACKED_ATTR, '1');
+        });
+
+        document.querySelectorAll('form[action*="paypal.com"]').forEach(function (form) {
+            var customInput = form.querySelector('input[name="custom"]');
+            if (!customInput) {
+                customInput = document.createElement('input');
+                customInput.type = 'hidden';
+                customInput.name = 'custom';
+                form.appendChild(customInput);
+            }
+            customInput.value = ppRef;
+        });
     }
 
     // Watch DOM for dynamically added checkout links
@@ -192,6 +215,30 @@
         }).catch(function () {});
     }
 
+    function trackPayPalOrder(orderId, customerEmail) {
+        var apiBase = getScriptAttr('data-api');
+        var ref = getStoredRef();
+        if (!apiBase || !ref || !orderId) return Promise.resolve(null);
+        return fetch(apiBase + '/api/track-paypal', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ orderId: orderId, code: ref, customerEmail: customerEmail || null }),
+            keepalive: true,
+        }).then(function (r) { return r.json(); }).catch(function () { return null; });
+    }
+
+    function trackPayPalSubscription(subscriptionId, customerEmail) {
+        var apiBase = getScriptAttr('data-api');
+        var ref = getStoredRef();
+        if (!apiBase || !ref || !subscriptionId) return Promise.resolve(null);
+        return fetch(apiBase + '/api/track-paypal', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ subscriptionId: subscriptionId, code: ref, customerEmail: customerEmail || null }),
+            keepalive: true,
+        }).then(function (r) { return r.json(); }).catch(function () { return null; });
+    }
+
     // ── Init ─────────────────────────────────────────────────────────────────
 
     function init() {
@@ -207,12 +254,18 @@
         // Public API
         global.AffiliateTracker = {
             getRef:       getStoredRef,
+            getCustomId:  function () {
+                var r = getStoredRef();
+                return r ? String(r).slice(0, 127) : null;
+            },
             getPromo:     getStoredPromo,
             clearRef:     function () {
                 try { localStorage.removeItem(LS_KEY); } catch (e) {}
                 setCookie(COOKIE_NAME, '', -1);
             },
             trackCheckout: trackCheckout,
+            trackPayPalOrder: trackPayPalOrder,
+            trackPayPalSubscription: trackPayPalSubscription,
         };
     }
 

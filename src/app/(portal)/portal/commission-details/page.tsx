@@ -18,7 +18,7 @@ export default async function CommissionDetailsPage() {
     const { data: commissions } = affiliate
         ? await supabase
             .from('commissions')
-            .select('id, revenue, commission_amount, amount, status, created_at, stripe_charge_id')
+            .select('id, revenue, commission_amount, amount, status, created_at, stripe_charge_id, external_charge_id, integration_source')
             .eq('affiliate_id', affiliate.id)
             .order('created_at', { ascending: false })
         : { data: [] };
@@ -109,9 +109,18 @@ export default async function CommissionDetailsPage() {
                                         {new Date(c.created_at).toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' })}
                                     </td>
                                     <td className="px-6 py-4">
-                                        <span className="font-mono text-[11px] text-zinc-500 bg-zinc-950 border border-zinc-800 px-2 py-0.5 rounded">
-                                            {c.stripe_charge_id ? c.stripe_charge_id.substring(0, 20) + '…' : c.id.substring(0, 8) + '…'}
-                                        </span>
+                                        <div className="flex items-center gap-2">
+                                            {c.integration_source === 'paypal' && (
+                                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-400 border border-sky-500/20 font-mono uppercase">
+                                                    PayPal
+                                                </span>
+                                            )}
+                                            <span className="font-mono text-[11px] text-zinc-500 bg-zinc-950 border border-zinc-800 px-2 py-0.5 rounded">
+                                                {(c.external_charge_id || c.stripe_charge_id)
+                                                    ? (c.external_charge_id || c.stripe_charge_id).substring(0, 20) + '…'
+                                                    : c.id.substring(0, 8) + '…'}
+                                            </span>
+                                        </div>
                                     </td>
                                     <td className="px-6 py-4 text-right font-mono text-zinc-300">
                                         ${Number(c.revenue || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}

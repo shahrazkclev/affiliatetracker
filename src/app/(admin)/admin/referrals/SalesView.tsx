@@ -71,6 +71,11 @@ export function SalesView({ processedReferrals, tabCounts, currentPage, PAGE_SIZ
                                         <td className="px-6 py-4 whitespace-nowrap text-zinc-200">
                                             <div className="flex items-center gap-2">
                                                 <span className="font-medium text-amber-100">{r.customer_email || '—'}</span>
+                                                {r.integration_source === 'paypal' && (
+                                                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-400 border border-sky-500/20 font-mono uppercase">
+                                                        PayPal
+                                                    </span>
+                                                )}
                                             </div>
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap">

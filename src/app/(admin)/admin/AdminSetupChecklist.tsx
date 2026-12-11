@@ -34,11 +34,11 @@ export function AdminSetupChecklist({ hasCampaign, hasAffiliate, hasClicks, hasS
       actionLabel: "Get Snippet"
     },
     {
-      title: "Configure Stripe Webhook",
-      description: "Connect your Stripe account to automatically calculate commissions on successful checkouts.",
+      title: "Configure Payment Webhook",
+      description: "Connect Stripe or PayPal to automatically calculate commissions on successful checkouts.",
       completed: hasStripe,
       href: "/admin/settings",
-      actionLabel: "Connect Stripe"
+      actionLabel: "Connect Gateway"
     }
   ];
 

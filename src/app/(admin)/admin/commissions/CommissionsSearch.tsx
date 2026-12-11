@@ -14,6 +14,9 @@ interface Commission {
     effectiveStatus: string;
     affiliate_id: string;
     customer_email?: string;
+    integration_source?: string | null;
+    external_charge_id?: string | null;
+    stripe_charge_id?: string | null;
     affiliate?: {
         name?: string;
         email?: string;
@@ -142,8 +145,11 @@ export function CommissionsTable({ commissions, filterBar, initialQuery = "" }: 
                                                 year: "numeric",
                                             })}
                                         </div>
-                                        <div className="font-mono text-[10px] text-zinc-600 truncate w-24 mt-0.5" title={comm.id}>
-                                            {comm.id.substring(0, 8)}…
+                                        <div className="font-mono text-[10px] text-zinc-600 truncate w-28 mt-0.5 flex items-center gap-1.5" title={comm.external_charge_id || comm.stripe_charge_id || comm.id}>
+                                            {comm.integration_source === 'paypal' && (
+                                                <span className="text-[9px] px-1 py-0 rounded bg-sky-500/10 text-sky-400 border border-sky-500/20 uppercase">PP</span>
+                                            )}
+                                            <span className="truncate">{(comm.external_charge_id || comm.stripe_charge_id || comm.id).substring(0, 10)}…</span>
                                         </div>
                                     </td>
                                     <td className="px-6 py-4">

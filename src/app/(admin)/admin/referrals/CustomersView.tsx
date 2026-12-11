@@ -23,14 +23,14 @@ export async function CustomersView({ orgId, searchQuery, currentPage, PAGE_SIZE
     // Build the query with actual database-level pagination
     let query = supabase
         .from("referrals")
-        .select("id, customer_email, stripe_customer_id, status, created_at, affiliate:affiliates(name, email, referral_code), commissions(amount)", { count: 'exact' })
+        .select("id, customer_email, stripe_customer_id, external_customer_id, integration_source, status, created_at, affiliate:affiliates(name, email, referral_code), commissions(amount)", { count: 'exact' })
         .eq("org_id", orgId)
         .order("created_at", { ascending: false });
 
     if (searchQuery) {
         // Because of joined tables (affiliates), filtering across joins dynamically is limited in standard postgrest without a view.
         // If we strictly search local columns, it is much faster:
-        query = query.or(`customer_email.ilike.%${searchQuery}%,stripe_customer_id.ilike.%${searchQuery}%`);
+        query = query.or(`customer_email.ilike.%${searchQuery}%,stripe_customer_id.ilike.%${searchQuery}%,external_customer_id.ilike.%${searchQuery}%`);
     }
 
     query = query.range(start, start + PAGE_SIZE - 1);
@@ -101,10 +101,13 @@ export async function CustomersView({ orgId, searchQuery, currentPage, PAGE_SIZE
                                         <td className="px-6 py-4 whitespace-nowrap">
                                             <div className="flex items-center gap-2">
                                                 <span className="font-medium text-zinc-200">{customer.customer_email}</span>
+                                                {customer.integration_source === 'paypal' && (
+                                                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-400 border border-sky-500/20 font-mono uppercase">PayPal</span>
+                                                )}
                                             </div>
-                                            {customer.stripe_customer_id && (
+                                            {(customer.external_customer_id || customer.stripe_customer_id) && (
                                                 <div className="text-[10px] text-zinc-500 font-mono mt-1 flex items-center gap-1">
-                                                    Stripe: {customer.stripe_customer_id}
+                                                    {customer.integration_source === 'paypal' ? 'PayPal' : 'Stripe'}: {customer.external_customer_id || customer.stripe_customer_id}
                                                 </div>
                                             )}
                                         </td>

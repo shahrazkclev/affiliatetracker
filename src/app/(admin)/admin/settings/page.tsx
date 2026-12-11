@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Settings as SettingsIcon, Download } from "lucide-react";
 import { DataMigrationDialog } from "./DataMigrationDialog";
 import { StripeConnectCard } from "./StripeConnectCard";
+import { PayPalConnectCard } from "./PayPalConnectCard";
 import { TrackingSnippetCard } from "./TrackingSnippetCard";
 import { PayoutEmailCard } from "./PayoutEmailCard";
 import { SmtpSettingsCard } from "./SmtpSettingsCard";
@@ -28,8 +29,20 @@ export default async function GlobalSettingsPage() {
 
     const lastSyncedAt = latestSync?.last_synced_at || null;
 
+    // Resolve user's organization via team_members or owner_id
+    const { data: { user } } = await supabase.auth.getUser();
+    let orgId: string | null = null;
+    if (user?.id) {
+        const { data: teamMembership } = await supabase
+            .from('team_members')
+            .select('org_id')
+            .eq('user_id', user.id)
+            .maybeSingle();
+        orgId = teamMembership?.org_id || null;
+    }
+
     // Fetch org settings including SMTP, Domain and Payout Notification
-    const { data: org, error: orgError } = await supabase
+    let orgQuery = supabase
         .from('organizations')
         .select(`
             id,
@@ -43,9 +56,17 @@ export default async function GlobalSettingsPage() {
             plan_name, 
             is_free_forever,
             saas_plans ( name )
-        `)
-        .limit(1)
-        .single();
+        `);
+
+    if (orgId) {
+        orgQuery = orgQuery.eq('id', orgId);
+    } else if (user?.id) {
+        orgQuery = orgQuery.eq('owner_id', user.id);
+    } else {
+        orgQuery = orgQuery.limit(1);
+    }
+
+    const { data: org, error: orgError } = await orgQuery.maybeSingle();
         
     if (orgError && orgError.code !== 'PGRST116') {
         console.error("Error fetching org in settings:", orgError);
@@ -79,6 +100,7 @@ export default async function GlobalSettingsPage() {
                 {/* Left Column */}
                 <div className="space-y-6">
                     <StripeConnectCard />
+                    <PayPalConnectCard />
                     <PayoutEmailCard currentEmail={org?.payout_notification_email || null} />
                     
                     <Card className="bg-zinc-900 border-zinc-800/80 shadow-xl relative overflow-hidden group">

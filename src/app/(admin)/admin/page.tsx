@@ -16,7 +16,7 @@ export default async function AdminDashboard() {
   const { data: { user } } = await supabase.auth.getUser();
   const { data: org } = await supabase
     .from('organizations')
-    .select('id, stripe_webhook_id, custom_domain')
+    .select('id, stripe_webhook_id, custom_domain, integrations_config')
     .eq('owner_id', user?.id || 'NO_USER')
     .limit(1)
     .maybeSingle();
@@ -131,7 +131,7 @@ export default async function AdminDashboard() {
         hasCampaign={!!(campaigns && campaigns.length > 0)}
         hasAffiliate={!!(affiliatesCount && affiliatesCount > 0)}
         hasClicks={totalClicks > 0}
-        hasStripe={!!org?.stripe_webhook_id}
+        hasStripe={!!org?.stripe_webhook_id || !!(org?.integrations_config as any)?.paypal?.client_id}
       />
 
       {(!affiliatesCount || affiliatesCount === 0) ? (

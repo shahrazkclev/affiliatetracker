@@ -49,6 +49,7 @@ export async function GET(req: NextRequest) {
             `customer_email.ilike.%${q}%`,
             `referred_email.ilike.%${q}%`,
             `stripe_customer_id.ilike.%${q}%`,
+            `external_customer_id.ilike.%${q}%`,
         ];
         if (affiliateIds && affiliateIds.length > 0) {
             orClauses.push(`affiliate_id.in.(${affiliateIds.join(',')})`);
@@ -58,7 +59,7 @@ export async function GET(req: NextRequest) {
 
     const { data: rows } = await query;
 
-    const header = toRow(['Customer Email', 'Referred Email', 'Affiliate Name', 'Affiliate Email', 'Stripe Customer ID', 'Status', 'Date']);
+    const header = toRow(['Customer Email', 'Referred Email', 'Affiliate Name', 'Affiliate Email', 'Payment Source', 'Customer ID', 'Status', 'Date']);
     const lines = (rows ?? []).map((r) => {
         const aff = r.affiliate as any;
         return toRow([
@@ -66,7 +67,8 @@ export async function GET(req: NextRequest) {
             r.referred_email,
             aff?.name,
             aff?.email,
-            r.stripe_customer_id,
+            r.integration_source || (r.stripe_customer_id ? 'stripe' : ''),
+            r.external_customer_id || r.stripe_customer_id,
             r.status,
             r.created_at ? new Date(r.created_at).toISOString().split('T')[0] : '',
         ]);
